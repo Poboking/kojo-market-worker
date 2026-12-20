@@ -47,12 +47,26 @@ const bearer = (req: Request): string | null => {
   return m ? m[1]! : null;
 };
 
+/** 索引形状闸：缓存与回源共用，挡住坏 JSON / HTML / 空对象 / packs 非数组 */
+function isMarketIndex(v: unknown): v is MarketIndex {
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return false;
+  const o = v as { schema?: unknown; generatedAt?: unknown; packs?: unknown };
+  return (
+    o.schema === 1 &&
+    typeof o.generatedAt === 'string' &&
+    Array.isArray(o.packs) &&
+    o.packs.every((p) => p !== null && typeof p === 'object' && !Array.isArray(p))
+  );
+}
+
 /** R2 索引缓存（miss 回源 gh-pages 权威并写回；回源失败给 null，调用方降级） */
 async function loadIndex(env: Env): Promise<MarketIndex | null> {
   const hit = await env.MARKET_BUCKET.get('index.json');
   if (hit !== null) {
     try {
-      return JSON.parse(await hit.text()) as MarketIndex;
+      const cached: unknown = JSON.parse(await hit.text());
+      if (isMarketIndex(cached)) return cached;
+      /* 缓存形状不对也走回源（不能把 HTML/空对象/坏 packs 当 200 吐给调用方） */
     } catch {
       /* 缓存坏了走回源 */
     }
@@ -60,8 +74,8 @@ async function loadIndex(env: Env): Promise<MarketIndex | null> {
   try {
     const res = await fetch(MARKET_DEFAULT_INDEX_URL, { signal: AbortSignal.timeout(15_000) });
     if (!res.ok) return null;
-    const idx = (await res.json()) as MarketIndex;
-    if (idx?.schema === 1 && Array.isArray(idx.packs)) {
+    const idx: unknown = await res.json();
+    if (isMarketIndex(idx)) {
       await env.MARKET_BUCKET.put('index.json', JSON.stringify(idx), { httpMetadata: { contentType: 'application/json' } });
       return idx;
     }
@@ -275,7 +289,8 @@ async function handleWebhook(req: Request, env: Env): Promise<Response> {
 async function reconcileIndex(env: Env): Promise<void> {
   const res = await fetch(MARKET_DEFAULT_INDEX_URL, { signal: AbortSignal.timeout(15_000) });
   if (!res.ok) throw new Error(`gh-pages index 拉取 ${res.status}`);
-  const idx = (await res.json()) as MarketIndex;
+  const idx: unknown = await res.json();
+  if (!isMarketIndex(idx)) throw new Error('gh-pages index 形状非法（要求 schema=1 / generatedAt 字符串 / packs 数组）');
   const body = JSON.stringify(idx);
   if (new TextEncoder().encode(body).length > MARKET_MAX_INDEX_BYTES) {
     throw new Error('gh-pages index 超 512 KiB');
