@@ -167,6 +167,9 @@ export function pathProblem(path: unknown): RejectCode | null {
   if (typeof path !== 'string' || path.length === 0) return 'path-empty-segment';
   if (utf8.encode(path).length > MARKET_MAX_PATH_BYTES) return 'path-too-long';
   if (/^[A-Za-z]:/.test(path)) return 'path-drive';
+  // 任意位置冒号都拒（不止盘符）：Windows 解包会把 files/a:b 解释为 NTFS 备用数据流，
+  // 与编辑器 packEntryPathProblem / 注册表 market.mjs 的冒号闸同口径，复用 path-drive 码。
+  if (path.includes(':')) return 'path-drive';
   if (path.includes('\\')) return 'path-backslash';
   if (path.startsWith('/')) return 'path-absolute';
   const segments = path.split('/');
