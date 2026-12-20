@@ -166,6 +166,9 @@ async function handlePublish(req: Request, env: Env): Promise<Response> {
   // 暂存 → 待审区正名（R2 无 rename：get 流 → put 流，字节不经 JS 手）；
   // 先落盘再开 PR：webhook 归档要靠待审区有货
   const key = `pending/${manifest.id}-${manifest.version}-${Date.now()}`;
+  // GITHUB_REPO 在 Env 里是可选的；发布 PR 与索引条目必须共用同一个兜底值，
+  // 否则未配置时 PR 开到 Poboking/kojo-market，而索引 url 会拼成 github.com/undefined/...
+  const repo = env.GITHUB_REPO ?? 'Poboking/kojo-market';
   const meta = {
     manifest,
     report,
@@ -180,7 +183,7 @@ async function handlePublish(req: Request, env: Env): Promise<Response> {
       minAppVersion: manifest.minAppVersion,
       ...(manifest.gameId !== undefined ? { gameId: manifest.gameId } : {}),
       ...(manifest.sourceUrl !== undefined ? { sourceUrl: manifest.sourceUrl } : {}),
-      zip: { url: `https://github.com/${env.GITHUB_REPO}/releases/download/${manifest.id}-v${manifest.version}/${manifest.id}-${manifest.version}.zip`, sha256: report.containerSha256, bytes: report.zipBytes },
+      zip: { url: `https://github.com/${repo}/releases/download/${manifest.id}-v${manifest.version}/${manifest.id}-${manifest.version}.zip`, sha256: report.containerSha256, bytes: report.zipBytes },
       fileCount: report.fileCount,
       unpackedBytes: report.unpackedBytes,
     } satisfies MarketIndexEntry,
@@ -209,7 +212,7 @@ async function handlePublish(req: Request, env: Env): Promise<Response> {
 
   try {
     const outcome = await publishToRegistry(
-      { token: env.GITHUB_TOKEN, repo: env.GITHUB_REPO ?? 'Poboking/kojo-market' },
+      { token: env.GITHUB_TOKEN, repo },
       manifest,
       report,
       contents,
