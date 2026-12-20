@@ -85,6 +85,7 @@ describe('golden：路径与限额（纯函数面）', () => {
     expect(packFilesProblem([p('files\\evil.txt')])!.code).toBe('path-backslash');
     expect(packFilesProblem([p('/files/evil.txt')])!.code).toBe('path-absolute');
     expect(packFilesProblem([p('C:files/evil.txt')])!.code).toBe('path-drive');
+    expect(packFilesProblem([p('files/a:b.txt')])!.code).toBe('path-drive');
     expect(packFilesProblem([p('files//x.txt')])!.code).toBe('path-empty-segment');
     expect(packFilesProblem([p('files/' + 'd/'.repeat(12) + 'x.txt')])!.code).toBe('path-depth');
     expect(packFilesProblem([p('files/' + 'x'.repeat(600))])!.code).toBe('path-too-long');
@@ -118,7 +119,7 @@ describe('golden：zip 条目卫生（解压前，防穿越零容忍）', () => 
     if (!r.ok) expect(r.rejected.code).toBe('path-dotdot');
   });
   it('zip 条目反斜杠 / 绝对路径 / 盘符 各有其码', async () => {
-    for (const [name, code] of [['files\\evil.txt', 'path-backslash'], ['/abs.txt', 'path-absolute'], ['C:evil.txt', 'path-drive']] as const) {
+    for (const [name, code] of [['files\\evil.txt', 'path-backslash'], ['/abs.txt', 'path-absolute'], ['C:evil.txt', 'path-drive'], ['files/a:b.txt', 'path-drive']] as const) {
       const zip = await packZip(await goodManifest(), { [name]: enc('x') });
       const r = await verifyBytes(zip);
       expect(r.ok, name).toBe(false);
