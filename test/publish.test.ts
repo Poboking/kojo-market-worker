@@ -232,11 +232,14 @@ describe('/publish 处理器级（免费档上传链）', () => {
     expect([...bucket.store.get(`${out.pendingKey}.zip`)!]).toEqual([...zip]);
     const meta = JSON.parse(new TextDecoder().decode(bucket.store.get(`${out.pendingKey}.json`)!)) as {
       report: { containerSha256: string; zipBytes: number };
-      indexEntry: { zip: { sha256: string } };
+      indexEntry: { zip: { url: string; sha256: string } };
     };
     expect(meta.report.containerSha256).toBe(digest);
     expect(meta.report.zipBytes).toBe(zip.length);
     expect(meta.indexEntry.zip.sha256).toBe(digest);
+    expect(meta.indexEntry.zip.url).toBe(
+      'https://github.com/Poboking/kojo-market/releases/download/demo.worker-v1.0.0/demo.worker-1.0.0.zip',
+    );
     expect(storeHas(bucket, 'pending/incoming/')).toBe(false);
 
     // PR 只带 pack.json（明文树内容补全在注册表 CI，见 index.ts 注释）
